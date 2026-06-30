@@ -17,11 +17,13 @@ Callback data encoding (all < 64 bytes):
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from telethon import TelegramClient, events
+from telethon.errors import FloodWaitError
 from telethon.tl.types import KeyboardButtonCallback
 
 from config import FS_ROOT
@@ -228,8 +230,10 @@ async def _download_file(
         )
         try:
             await progress_msg.edit(text, parse_mode="html")
+        except FloodWaitError as e:
+            await asyncio.sleep(e.seconds + 1)
         except Exception:
-            pass  # rate-limited or deleted — skip
+            pass  # deleted or other — skip
 
     try:
         await event.client.send_file(
@@ -245,19 +249,31 @@ async def _download_file(
             elapsed=timer.elapsed,
             avg_speed=total / timer.elapsed if timer.elapsed > 0 else 0,
         )
-        await progress_msg.edit(done, parse_mode="html")
+        try:
+            await progress_msg.edit(done, parse_mode="html")
+        except FloodWaitError:
+            pass  # rate-limited — file already uploaded, just skip the done screen
         logger.info("Upload complete: %s (%.1fs)", entry, timer.elapsed)
 
     except FileNotFoundError:
-        err = render_upload_error(filename=entry.name, error="File no longer exists.")
-        await progress_msg.edit(err, parse_mode="html")
+        try:
+            err = render_upload_error(filename=entry.name, error="File no longer exists.")
+            await progress_msg.edit(err, parse_mode="html")
+        except FloodWaitError:
+            pass
     except PermissionError:
-        err = render_upload_error(filename=entry.name, error="Permission denied.")
-        await progress_msg.edit(err, parse_mode="html")
+        try:
+            err = render_upload_error(filename=entry.name, error="Permission denied.")
+            await progress_msg.edit(err, parse_mode="html")
+        except FloodWaitError:
+            pass
     except Exception as exc:
         logger.exception("Upload failed for %s", entry)
-        err = render_upload_error(filename=entry.name, error=str(exc)[:200])
-        await progress_msg.edit(err, parse_mode="html")
+        try:
+            err = render_upload_error(filename=entry.name, error=str(exc)[:200])
+            await progress_msg.edit(err, parse_mode="html")
+        except FloodWaitError:
+            pass
 
 
 # ── Handler registration ─────────────────────────────────────────────────

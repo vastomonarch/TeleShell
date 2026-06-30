@@ -257,8 +257,8 @@ class UploadTimer:
     def __init__(
         self,
         total: float,
-        edit_interval: float = 0.8,
-        pct_threshold: float = 2.0,
+        edit_interval: float = 3.0,
+        pct_threshold: float = 5.0,
     ) -> None:
         self.total = total
         self.t0 = time.monotonic()
